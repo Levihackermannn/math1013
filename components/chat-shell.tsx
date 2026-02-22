@@ -46,7 +46,7 @@ export function ChatShell() {
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messageListRef = useRef<HTMLElement | null>(null);
 
   const imagePreviewUrl = useMemo(() => {
     if (!attachedFile) {
@@ -65,7 +65,15 @@ export function ChatShell() {
   }, [imagePreviewUrl]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const messageList = messageListRef.current;
+    if (!messageList) {
+      return;
+    }
+
+    messageList.scrollTo({
+      top: messageList.scrollHeight,
+      behavior: "smooth"
+    });
   }, [messages, isSending]);
 
   function resetAttachment() {
@@ -87,6 +95,23 @@ export function ChatShell() {
 
     setError(null);
     setAttachedFile(file);
+  }
+
+  function onPasteToAttachImage(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const items = Array.from(event.clipboardData.items);
+    const imageItem = items.find((item) => item.type.startsWith("image/"));
+
+    if (!imageItem) {
+      return;
+    }
+
+    const file = imageItem.getAsFile();
+    if (!file) {
+      return;
+    }
+
+    event.preventDefault();
+    onPickImage(file);
   }
 
   async function onSend(event: React.FormEvent<HTMLFormElement>) {
@@ -154,8 +179,8 @@ export function ChatShell() {
   }
 
   return (
-    <div className="mx-auto flex h-screen max-w-[1600px] flex-col p-4 md:p-6">
-      <div className="flex h-full flex-1 gap-4 overflow-hidden rounded-3xl border border-slate-200/80 bg-white/75 p-3 shadow-panel backdrop-blur md:gap-6 md:p-5">
+    <div className="mx-auto flex h-screen h-[100dvh] min-h-0 max-w-[1600px] flex-col p-4 md:p-6">
+      <div className="flex min-h-0 h-full flex-1 gap-4 overflow-hidden rounded-3xl border border-slate-200/80 bg-white/75 p-3 shadow-panel backdrop-blur md:gap-6 md:p-5">
         <aside className="hidden w-[280px] shrink-0 rounded-2xl bg-sidebar p-5 text-slate-100 md:flex md:flex-col">
           <div className="mb-8 flex items-center gap-3">
             <div className="rounded-xl bg-white/10 p-2">
@@ -182,7 +207,7 @@ export function ChatShell() {
           </div>
         </aside>
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90">
           <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 md:px-6">
             <div>
               <h2 className="text-lg font-semibold tracking-tight">Math Class Assistant</h2>
@@ -194,7 +219,7 @@ export function ChatShell() {
             </div>
           </header>
 
-          <section className="flex-1 space-y-4 overflow-y-auto px-4 py-4 md:px-6">
+          <section ref={messageListRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 md:px-6">
             {messages.map((message, index) => {
               const isAssistant = message.role === "assistant";
 
@@ -254,7 +279,6 @@ export function ChatShell() {
               </div>
             ) : null}
 
-            <div ref={messagesEndRef} />
           </section>
 
           <footer className="border-t border-slate-200 p-4 md:p-5">
@@ -278,7 +302,8 @@ export function ChatShell() {
               <textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                placeholder="Type your math question, e.g. prove periodicity using Proposition 1.4"
+                onPaste={onPasteToAttachImage}
+                placeholder="Type your math question, or paste a screenshot here (Cmd/Ctrl+V)"
                 className="min-h-[84px] w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none ring-blue-500 transition focus:ring"
               />
 
