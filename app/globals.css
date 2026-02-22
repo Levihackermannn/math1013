@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  font-family: var(--font-grotesk), sans-serif;
+  background: radial-gradient(circle at top right, rgba(59, 130, 246, 0.15), transparent 44%),
+    radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.12), transparent 40%),
+    #f4f7fb;
+}
+
+.markdown {
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+
+.markdown p {
+  margin-bottom: 0.8rem;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  font-weight: 700;
+  margin: 1rem 0 0.5rem;
+}
+
+.markdown code {
+  font-size: 0.9em;
+  background: rgba(15, 23, 42, 0.08);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+}
+
+.markdown pre {
+  background: rgba(15, 23, 42, 0.95);
+  color: #f8fafc;
+  border-radius: 0.75rem;
+  padding: 0.9rem;
+  overflow-x: auto;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.2rem;
+  margin-bottom: 0.8rem;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 0.8rem;
+}
+
+.markdown table td,
+.markdown table th {
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  padding: 0.45rem;
+}
+
+.markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.3rem 0;
+}
