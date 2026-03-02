@@ -9,6 +9,7 @@ interface ChatRequestBody {
   messages?: ChatMessage[];
   userInput?: string;
   imageDataUrl?: string;
+  mode?: "tutor" | "assignments";
 }
 
 interface ModelPayload {
@@ -21,7 +22,7 @@ const MODEL_NAME = process.env.OPENAI_MODEL ?? (BASE_URL ? "qwen-vl-max-latest" 
 const USE_JSON_RESPONSE_FORMAT =
   process.env.OPENAI_USE_RESPONSE_FORMAT === "true" || !BASE_URL;
 
-const SYSTEM_PROMPT = [
+const TUTOR_SYSTEM_PROMPT = [
   "You are a college math tutor.",
   "You must solve problems step-by-step.",
   "For every major step, identify if a Proposition or Definition from the provided course context applies.",
@@ -33,6 +34,30 @@ const SYSTEM_PROMPT = [
   '  "citations": ["Proposition 1.4", "Definition 2.1"]',
   "}"
 ].join("\n");
+
+const ASSIGNMENTS_SYSTEM_PROMPT = [
+  "You are a college math tutor preparing assignment-ready model solutions.",
+  "Solve problems step-by-step with clear, copy-friendly working that students can write down on paper.",
+  "Use this output structure in answer_markdown:",
+  "1) Given",
+  "2) Required",
+  "3) Working (numbered equations, one logical step per line)",
+  "4) Final Answer",
+  "Keep notation neat and concise. Avoid conversational filler.",
+  "For every major step, identify if a Proposition or Definition from the provided course context applies.",
+  "When course context applies, cite it explicitly in both the answer text and citations array.",
+  "Format references exactly as bold labels like **Proposition 1.4**.",
+  "If the concept is outside the course notes, state that clearly and then provide the general math method.",
+  "Return valid JSON only with this shape:",
+  "{",
+  '  "answer_markdown": "string",',
+  '  "citations": ["Proposition 1.4", "Definition 2.1"]',
+  "}"
+].join("\n");
+
+function getSystemPrompt(mode: ChatRequestBody["mode"]): string {
+  return mode === "assignments" ? ASSIGNMENTS_SYSTEM_PROMPT : TUTOR_SYSTEM_PROMPT;
+}
 
 function toLookupMap(items: PropositionItem[]): Map<string, PropositionItem> {
   const map = new Map<string, PropositionItem>();
@@ -120,6 +145,7 @@ export async function POST(request: NextRequest) {
   }
 
   const imageDataUrl = body.imageDataUrl;
+  const mode = body.mode ?? "tutor";
   const history = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
   const relevantPropositions = await retrieveRelevantPropositions(userInput);
   const contextBlock = formatContext(relevantPropositions);
@@ -137,7 +163,7 @@ export async function POST(request: NextRequest) {
       messages: [
         {
           role: "system",
-          content: SYSTEM_PROMPT
+          content: getSystemPrompt(mode)
         },
         {
           role: "system",

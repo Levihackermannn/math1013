@@ -5,6 +5,7 @@ Next.js app for math tutoring with image input and proposition-grounded citation
 ## Features
 
 - Chat workspace with text + drag/drop image input.
+- Two chat tabs: `Tutor` and `Assignments` (paper-friendly formatted workings).
 - API route for GPT-4o text/vision responses.
 - API route supports OpenAI-compatible endpoints (including Qwen via DashScope).
 - Proposition retrieval from parsed course PDFs in `Content/`.

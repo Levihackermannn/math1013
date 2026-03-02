@@ -14,13 +14,47 @@ interface ChatApiResponse {
   error?: string;
 }
 
-const INITIAL_MESSAGES: ChatMessage[] = [
+type ChatMode = "tutor" | "assignments";
+
+const MODE_CONFIG: Record<
+  ChatMode,
   {
-    role: "assistant",
-    content:
-      "Ask a math question or upload a photo of a problem. I will solve it step-by-step and cite course propositions when available."
+    title: string;
+    subtitle: string;
+    initialMessage: string;
+    placeholder: string;
   }
-];
+> = {
+  tutor: {
+    title: "Tutor",
+    subtitle: "Standard step-by-step tutoring with proposition citations",
+    initialMessage:
+      "Ask a math question or upload a photo of a problem. I will solve it step-by-step and cite course propositions when available.",
+    placeholder: "Type your math question, or paste a screenshot here (Cmd/Ctrl+V)"
+  },
+  assignments: {
+    title: "Assignments",
+    subtitle: "Clean copy-ready workings formatted for writing on paper",
+    initialMessage:
+      "Assignment mode is active. I will format solutions clearly with tidy step-by-step workings so you can copy them down on paper, while still citing course propositions.",
+    placeholder: "Ask an assignment-style question for clean copy-down steps"
+  }
+};
+
+const INITIAL_MESSAGES_BY_MODE: Record<ChatMode, ChatMessage[]> = {
+  tutor: [
+    {
+      role: "assistant",
+      content: MODE_CONFIG.tutor.initialMessage
+    }
+  ],
+  assignments: [
+    {
+      role: "assistant",
+      content: MODE_CONFIG.assignments.initialMessage
+    }
+  ]
+};
 
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -38,7 +72,9 @@ function fileToDataUrl(file: File): Promise<string> {
 }
 
 export function ChatShell() {
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [activeMode, setActiveMode] = useState<ChatMode>("tutor");
+  const [messagesByMode, setMessagesByMode] =
+    useState<Record<ChatMode, ChatMessage[]>>(INITIAL_MESSAGES_BY_MODE);
   const [input, setInput] = useState("");
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -47,6 +83,9 @@ export function ChatShell() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messageListRef = useRef<HTMLElement | null>(null);
+
+  const activeMessages = messagesByMode[activeMode];
+  const modeConfig = MODE_CONFIG[activeMode];
 
   const imagePreviewUrl = useMemo(() => {
     if (!attachedFile) {
@@ -74,13 +113,24 @@ export function ChatShell() {
       top: messageList.scrollHeight,
       behavior: "smooth"
     });
-  }, [messages, isSending]);
+  }, [activeMessages, activeMode, isSending]);
 
   function resetAttachment() {
     setAttachedFile(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+  }
+
+  function switchMode(mode: ChatMode) {
+    if (mode === activeMode) {
+      return;
+    }
+
+    setActiveMode(mode);
+    setInput("");
+    setError(null);
+    resetAttachment();
   }
 
   function onPickImage(file: File | null) {
@@ -122,14 +172,17 @@ export function ChatShell() {
     }
 
     const prompt = input.trim() || "Please solve the problem shown in the image.";
-    const history = [...messages];
+    const history = messagesByMode[activeMode];
     const optimisticUserMessage: ChatMessage = {
       role: "user",
       content: prompt,
       imageDataUrl: imagePreviewUrl ?? undefined
     };
 
-    setMessages((previous) => [...previous, optimisticUserMessage]);
+    setMessagesByMode((previous) => ({
+      ...previous,
+      [activeMode]: [...previous[activeMode], optimisticUserMessage]
+    }));
     setInput("");
     setIsSending(true);
     setError(null);
@@ -142,6 +195,7 @@ export function ChatShell() {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
+          mode: activeMode,
           messages: history,
           userInput: prompt,
           imageDataUrl: encodedImage
@@ -154,25 +208,31 @@ export function ChatShell() {
         throw new Error(payload.error ?? "Request failed.");
       }
 
-      setMessages((previous) => [
+      setMessagesByMode((previous) => ({
         ...previous,
-        {
-          role: "assistant",
-          content: payload.answer,
-          citations: payload.citations
-        }
-      ]);
+        [activeMode]: [
+          ...previous[activeMode],
+          {
+            role: "assistant",
+            content: payload.answer,
+            citations: payload.citations
+          }
+        ]
+      }));
       resetAttachment();
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : "Something went wrong.";
       setError(message);
-      setMessages((previous) => [
+      setMessagesByMode((previous) => ({
         ...previous,
-        {
-          role: "assistant",
-          content: `I could not complete that request. Error: ${message}`
-        }
-      ]);
+        [activeMode]: [
+          ...previous[activeMode],
+          {
+            role: "assistant",
+            content: `I could not complete that request. Error: ${message}`
+          }
+        ]
+      }));
     } finally {
       setIsSending(false);
     }
@@ -193,9 +253,9 @@ export function ChatShell() {
           </div>
 
           <div className="space-y-3 rounded-xl bg-white/5 p-4 text-sm">
-            <p className="font-semibold text-white">Grounding Rules</p>
-            <p className="text-slate-300">Uses proposition retrieval from `Content` docs and cites matched rules.</p>
-            <p className="text-slate-300">If no match is found, replies with general math guidance and says it is outside notes.</p>
+            <p className="font-semibold text-white">Active Tab</p>
+            <p className="text-slate-300">{modeConfig.title}</p>
+            <p className="text-slate-300">{modeConfig.subtitle}</p>
           </div>
 
           <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
@@ -208,19 +268,43 @@ export function ChatShell() {
         </aside>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90">
-          <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 md:px-6">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight">Math Class Assistant</h2>
-              <p className="text-sm text-slate-500">Vision + course-grounded tutoring with proposition citations</p>
+          <header className="border-b border-slate-200 px-4 py-3 md:px-6">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {(Object.keys(MODE_CONFIG) as ChatMode[]).map((mode) => {
+                const isActive = mode === activeMode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => switchMode(mode)}
+                    className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${
+                      isActive
+                        ? "bg-accent text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {MODE_CONFIG[mode].title}
+                  </button>
+                );
+              })}
             </div>
-            <div className="hidden items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 md:flex">
-              <Sparkles className="h-3.5 w-3.5" />
-              OpenAI-compatible
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">Math Class Assistant</h2>
+                <p className="text-sm text-slate-500">{modeConfig.subtitle}</p>
+              </div>
+              <div className="hidden items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 md:flex">
+                <Sparkles className="h-3.5 w-3.5" />
+                OpenAI-compatible
+              </div>
             </div>
           </header>
 
-          <section ref={messageListRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 md:px-6">
-            {messages.map((message, index) => {
+          <section
+            ref={messageListRef}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 md:px-6"
+          >
+            {activeMessages.map((message, index) => {
               const isAssistant = message.role === "assistant";
 
               return (
@@ -254,7 +338,7 @@ export function ChatShell() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         {message.citations.map((citation) => (
                           <a
-                            key={`${citation.label}-${citation.page}`}
+                            key={`${citation.label}-${citation.sourceFile}-${citation.page}`}
                             href={citation.link}
                             target="_blank"
                             rel="noreferrer"
@@ -278,7 +362,6 @@ export function ChatShell() {
                 </div>
               </div>
             ) : null}
-
           </section>
 
           <footer className="border-t border-slate-200 p-4 md:p-5">
@@ -303,7 +386,7 @@ export function ChatShell() {
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 onPaste={onPasteToAttachImage}
-                placeholder="Type your math question, or paste a screenshot here (Cmd/Ctrl+V)"
+                placeholder={modeConfig.placeholder}
                 className="min-h-[84px] w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none ring-blue-500 transition focus:ring"
               />
 
